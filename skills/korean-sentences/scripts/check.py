@@ -13,6 +13,10 @@
      HTML 은 <style> 을 빼고 태그를 걷어 낸 글자에서 본다. <script> 안 문자열도 화면에 나오는
      글일 수 있어 함께 본다.
 
+용어 (살핌. 틀렸다는 뜻이 아니고 사람이 맥락을 보고 정할 곳이다. 종료 코드에 들지 않는다):
+  5. references/terms/*.md 의 "고칠 때 찾아볼 말"이 글에 나온 곳 (1-3)
+     한 글자짜리 말과 코드가 든 말은 맞는 쓰임이 너무 많아 찾지 않는다.
+
 --before 를 주면 내용이 빠지지 않았는지 본다:
   2. 코드 블록이 한 글자도 다르지 않은가 (다르면 실패)
      Markdown: mermaid 가 아닌 ``` 블록. HTML: class 에 mermaid 가 없는 <pre> 블록
@@ -23,6 +27,8 @@
 
 실패가 있으면 exit 1. 경고만 있으면 exit 0. 파일을 읽지 못하면 exit 2.
 """
+import glob
+import os
 import re
 import sys
 from collections import Counter
@@ -133,6 +139,43 @@ def lint(lines):
     return warns
 
 
+def lookup_words():
+    """terms/*.md 의 "고칠 때 찾아볼 말" 표에서 (찾아볼 말, 바꿀 말, 파일) 을 모은다."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    out = []
+    for path in sorted(glob.glob(os.path.join(here, '..', 'references', 'terms', '*.md'))):
+        if os.path.basename(path) == 'README.md':
+            continue
+        try:
+            with open(path, encoding='utf-8') as f:
+                text = f.read()
+        except OSError:
+            continue
+        if '## 고칠 때 찾아볼 말' not in text:
+            continue
+        for row in text.split('## 고칠 때 찾아볼 말', 1)[1].splitlines():
+            cells = [c.strip() for c in row.strip().strip('|').split('|')]
+            if len(cells) != 2 or cells[0] in ('찾아볼 말', '') or set(cells[0]) <= set('-: '):
+                continue
+            for word in re.sub(r'\([^)]*\)', '', cells[0]).split(','):
+                word = word.strip()
+                if len(word) < 2 or '`' in word or '…' in word:
+                    continue
+                out.append((word, cells[1], os.path.basename(path)))
+    return out
+
+
+def look(lines):
+    notes = []
+    words = lookup_words()
+    for i, line in lines:
+        bare = re.sub(r'`[^`]*`', '', line)
+        for word, to, src in words:
+            if word in bare:
+                notes.append(f'{i}: [1-3] "{word}" → {to} ({src})')
+    return notes
+
+
 def compare(before, after):
     fails, warns = [], []
     if before['code'] != after['code']:
@@ -171,7 +214,9 @@ def main():
     html = is_html(path)
     text = read(path)
     print(f'== {path} ({"HTML" if html else "Markdown"})')
-    warns = lint(html_lines(text) if html else md_lines(text))
+    lines = html_lines(text) if html else md_lines(text)
+    warns = lint(lines)
+    notes = look(lines)
     fails = []
     if before_path:
         parts = html_parts if html else md_parts
@@ -182,6 +227,8 @@ def main():
         print('실패', f)
     for w in warns:
         print('경고', w)
+    for n in notes:
+        print('살핌', n)
     if not fails and not warns:
         print('통과')
     sys.exit(1 if fails else 0)
