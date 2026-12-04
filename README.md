@@ -67,7 +67,7 @@ skills/
     references/
       rules.md         문장 규칙
       cases.md         규칙이 생긴 사례
-      terms/           개발 용어 목록 (common, auth-oauth, database, spring, aws)
+      terms/           개발 용어 목록 (common, auth-oauth, database, spring, aws, testing)
     scripts/
       check.py         정적 검사
       feedback.py      사용 기록과 품질 평가
